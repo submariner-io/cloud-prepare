@@ -196,12 +196,20 @@ func (ac *awsCloud) createGatewaySG(ctx context.Context, vpcID string, ports []a
 		}
 
 		result, err := ac.client.CreateSecurityGroup(ctx, input)
+		if err != nil {
+			if !isAWSError(err, "InvalidGroup.Duplicate") {
+				return "", errors.Wrap(err, "error creating AWS security group")
+			}
 
-		if err != nil && !isAWSError(err, "InvalidGroup.Duplicate") {
-			return "", errors.Wrap(err, "error creating AWS security group")
+			// The group exists after all. The lookup above matches on the Name tag while AWS enforces
+			// uniqueness on the group name, so look it up again to retrieve its ID.
+			gatewayGroupID, err = ac.getSecurityGroupID(ctx, vpcID, groupName)
+			if err != nil {
+				return "", errors.Wrapf(err, "error retrieving the existing AWS security group %q", groupName)
+			}
+		} else {
+			gatewayGroupID = result.GroupId
 		}
-
-		gatewayGroupID = result.GroupId
 	}
 
 	for _, port := range ports {

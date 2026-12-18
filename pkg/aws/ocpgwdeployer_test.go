@@ -78,6 +78,15 @@ func testDeploy() {
 			t.testDeploySuccess("should create it and", "")
 		})
 
+		Context("and the gateway security group already exists but isn't found by the lookup", func() {
+			BeforeEach(func() {
+				t.expectDescribeSecurityGroupsNotFoundOnce(gatewaySGName)
+				t.expectCreateSecurityGroupDuplicate(gatewaySGName)
+			})
+
+			t.testDeploySuccess("should use the existing group and", "")
+		})
+
 		Context("and the first subnet doesn't have an instance type offering", func() {
 			BeforeEach(func() {
 				t.expectedSubnets = []types.Subnet{t.existingSubnets[1]}
@@ -203,6 +212,17 @@ func testDeploy() {
 			BeforeEach(func() {
 				t.authorizeSecurityGroupIngressErr = errors.New("mock error")
 				t.expectAuthorizeSecurityGroupIngress(gatewayGroupID, newPublicSGRule(100, "TCP"))
+			})
+
+			It("should return an error", func(ctx SpecContext) {
+				Expect(t.doDeploy(ctx)).To(HaveOccurred())
+			})
+		})
+
+		When("the existing gateway security group can't be retrieved after a duplicate error", func() {
+			BeforeEach(func() {
+				t.gatewayGroupID = ""
+				t.expectCreateSecurityGroupDuplicate(gatewaySGName)
 			})
 
 			It("should return an error", func(ctx SpecContext) {

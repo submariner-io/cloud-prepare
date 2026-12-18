@@ -26,6 +26,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/smithy-go"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
@@ -235,6 +236,24 @@ func (f *fakeAWSClientBase) expectCreateSecurityGroup(name, retGroupID string) {
 			},
 		},
 	}).Return(&ec2.CreateSecurityGroupOutput{GroupId: new(retGroupID)}, nil)
+}
+
+// expectCreateSecurityGroupDuplicate simulates AWS rejecting the creation because a group with the
+// same name already exists. The SDK returns a nil output alongside the error.
+func (f *fakeAWSClientBase) expectCreateSecurityGroupDuplicate(name string) {
+	f.awsClient.EXPECT().CreateSecurityGroup(mock.Anything, mock.MatchedBy(func(in *ec2.CreateSecurityGroupInput) bool {
+		return in.DryRun == nil && in.GroupName != nil && *in.GroupName == name
+	})).Return(nil, &smithy.GenericAPIError{
+		Code:    "InvalidGroup.Duplicate",
+		Message: "The security group '" + name + "' already exists for VPC '" + f.vpcID + "'",
+	})
+}
+
+// expectDescribeSecurityGroupsNotFoundOnce makes only the first lookup of the named group come back
+// empty, so a subsequent lookup falls through to any other registered expectation.
+func (f *fakeAWSClientBase) expectDescribeSecurityGroupsNotFoundOnce(name string) {
+	f.awsClient.EXPECT().DescribeSecurityGroups(mock.Anything, newDescribeSecurityGroupsInput(f.vpcID, name)).
+		Return(newDescribeSecurityGroupsOutput(""), nil).Once()
 }
 
 func (f *fakeAWSClientBase) expectDeleteSecurityGroup(groupID string) {
